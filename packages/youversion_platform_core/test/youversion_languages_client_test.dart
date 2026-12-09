@@ -116,6 +116,7 @@ void main() {
             'data': {'id': 'por', 'text_direction': 'ltr'},
           }),
           200,
+          headers: {'cache-control': 'max-age=3600'},
         );
       });
 
@@ -168,6 +169,42 @@ void main() {
       } on YouVersionException catch (e) {
         expect(e.reason, YouVersionErrorReason.missingAuthentication);
       }
+    });
+  });
+  group('YouVersionLanguagesClient response cache', () {
+    test('no max-age requests again; max-age reuses until it expires', () async {
+      var calls = 0;
+      var maxAge = false;
+      var now = DateTime.utc(2026, 12, 9);
+      final languages = YouVersionLanguagesClient(
+        appKey: 'k',
+        httpClient: YouVersionHttpClient(
+          client: MockClient((request) async {
+            calls++;
+            return http.Response(
+              jsonEncode({
+                'data': {'id': 'por', 'text_direction': 'ltr'}
+              }),
+              200,
+              headers: maxAge ? {'cache-control': 'max-age=60'} : {},
+            );
+          }),
+        ),
+        responseCache: YouVersionResponseCache(clock: () => now),
+      );
+
+      await languages.getLanguage('por');
+      await languages.getLanguage('por');
+      expect(calls, 2);
+
+      maxAge = true;
+      await languages.getLanguage('por');
+      await languages.getLanguage('por');
+      expect(calls, 3);
+
+      now = now.add(const Duration(seconds: 61));
+      await languages.getLanguage('por');
+      expect(calls, 4);
     });
   });
 }

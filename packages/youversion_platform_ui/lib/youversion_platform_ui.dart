@@ -20,4 +20,5 @@ export 'src/widgets/sign_in/sign_in_prompt_sheet.dart';
 export 'src/widgets/sign_in/sign_out_confirmation_dialog.dart';
 export 'src/widgets/sign_in/youversion_sign_in_button.dart';
 export 'src/widgets/verse_action_sheet.dart';
+export 'src/widgets/verse_image_view.dart';
 export 'src/widgets/verse_of_the_day_card.dart';

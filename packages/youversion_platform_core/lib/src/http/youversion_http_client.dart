@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import 'youversion_exception.dart';
+import 'youversion_http_response.dart';
 
 /// Thin HTTP client shared by all modules (content, sign_in,
 /// data_exchange, highlights, languages, organizations, votd). Holds no
@@ -57,8 +58,23 @@ class YouVersionHttpClient {
     Map<String, String>? headers,
     YouVersionErrorReason Function(int statusCode)? reasonForStatus,
   }) async {
+    final response = await getJsonResponse(uri, headers: headers, reasonForStatus: reasonForStatus);
+    return response.body;
+  }
+
+  /// Like [getJson], but also returns the status and response headers
+  /// (`Cache-Control`, `Age`, `Vary`).
+  Future<YouVersionJsonResponse> getJsonResponse(
+    Uri uri, {
+    Map<String, String>? headers,
+    YouVersionErrorReason Function(int statusCode)? reasonForStatus,
+  }) async {
     final response = await _client.get(uri, headers: headers).timeout(timeout);
-    return _decode(response, reasonForStatus);
+    return YouVersionJsonResponse(
+      statusCode: response.statusCode,
+      body: _decode(response, reasonForStatus),
+      headers: {for (final entry in response.headers.entries) entry.key.toLowerCase(): entry.value},
+    );
   }
 
   Future<Map<String, dynamic>> postForm(

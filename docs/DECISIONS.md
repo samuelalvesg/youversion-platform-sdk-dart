@@ -1481,6 +1481,72 @@ gone server-side - the delete's goal state is already achieved, so this
 is a success, not a failure to back off and retry. Any other exception
 still rethrows into `_processQueue`'s normal retry path unchanged.
 
+## 2026-12-09: response cache follows Cache-Control (design)
+
+Status: accepted (owner decisions 2026-12-08), implemented in `0.5.0-alpha.1`.
+
+**Context.** The official "Caching responses" guide
+(`docs/platform-api/caching.md`) says: reuse a response only while
+`max-age - Age` allows, no `max-age` means no reuse, key by full URL plus
+`Vary`, never store a 5xx, `private` never in a shared cache. Two earlier
+choices here break that: `defaultContentLifetime` (7 days without `max-age`,
+tag `v0.4.0-alpha.2`, said to match ADR 0020 of the official SDKs, not
+re-verified) and the 2026-08-25 in-memory cache, which keeps completed
+content/languages results for the whole client life without reading headers.
+`YouVersionHttpClient.getJson` returns the body only, so no caller can read
+the headers.
+
+**Decision.** The SDK owns one in-memory response cache,
+`YouVersionResponseCache`, used by the content, languages, images and
+licenses clients: key = full URL + values of the `Vary` request headers;
+stored only for a 2xx with a positive `contentLifetime`; in-flight dedup kept;
+one instance per client unless the caller injects one; never static; bounded
+by entry count. `shared: true` (server use) never stores `private` responses
+and never hands a `private` response to a joined caller. On Flutter Web the
+default only deduplicates, because the browser already caches by the headers
+and CORS hides `Age`/`Vary`. `YouVersionHttpClient.getJsonResponse` exposes
+headers; `getJson` stays. `defaultContentLifetime` is removed (breaking,
+`0.5.0-alpha.1`), with no deprecation release. `getPassageWithLifetime`
+gives apps the expiry for their own offline passage store.
+
+**Alternatives rejected.** (a) Leave caching to the host app, as the
+2026-08-25 "storage-agnostic" stance did for disk: the guide expects SDKs to
+cache, and every app would re-implement the same rules. (b) A pluggable disk
+store in the SDK: bigger API, and the licence decision of what may reach disk
+belongs to the app. (c) Keep 7 days as a fallback: the guide forbids a
+hard-coded lifetime.
+
+**Consequences.** Content without `max-age` is fetched again on each call
+(more requests; the real headers of each endpoint are not verified yet).
+Apps that implement `YouVersionContentClient` must add one override. The
+"no offline content cache" principle still holds: nothing here touches disk.
+This entry supersedes the "caches completed results for this client
+instance's lifetime" part of the 2026-08-25 entry.
+
+## 2026-12-09: Images and Licenses clients, art language, `VerseImageView`
+
+**Context.** The Images client (`/v1/images`, `/v1/search-images`) landed in
+`fe9e9d6` without a decision entry, and `/v1/licenses` had no client.
+
+**Decision.**
+- Images: `204` is an empty page (`VerseImagePage.empty`, `ImageSearchPage.empty`),
+  never an error. Art exists per base language (regional tags such as `pt-BR`
+  answer `204`) and Chinese has `zh-CN`/`zh-TW`/`zh-HK`, so the client sends
+  `language_ranges[]` as given and `artLanguageRange` builds the right value;
+  the client does not rewrite ranges (callers may pass `*`). `attribution` is
+  optional (`''`). Responses are `private`: they are kept in memory per client
+  or injected cache, only while `max-age` allows, never in a `shared` cache.
+- Licenses: `licensesForBible(int)` only; the `developer_id`, `all_available`
+  and `content_type` forms have no consumer yet and can be added without a
+  break. Error mapping: 401 `missingAuthentication`, 403 `notPermitted`,
+  everything else `cannotDownload`, 429 `rateLimited`.
+- `VerseImageView` lives in `youversion_platform_ui`; `artLanguageRange` in
+  core next to the client. The brand overlay is opt-in.
+- `youVersionSdkVersion` follows the pubspec version; a test compares them.
+
+**Consequences.** Not verified: the `Cache-Control`, `Age` and `Vary` the
+licenses, content and languages endpoints really send.
+
 ## Where to log future changes
 
 - **`packages/youversion_platform_core/CHANGELOG.md`**: what changed, per

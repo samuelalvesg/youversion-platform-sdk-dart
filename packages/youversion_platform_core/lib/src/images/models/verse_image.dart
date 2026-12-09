@@ -31,7 +31,7 @@ class VerseImage {
         id: json['id'] as String,
         imageUrl: json['image_url'] as String,
         passageId: json['passage_id'] as String,
-        attribution: json['attribution'] as String,
+        attribution: json['attribution'] as String? ?? '',
         languageTag: json['language_tag'] as String,
         width: json['width'] as int,
         height: json['height'] as int,
@@ -45,7 +45,7 @@ class VerseImage {
   final String imageUrl;
   final String passageId;
 
-  /// Credit line that must be shown next to the image.
+  /// Credit line to show next to the image; empty when the API sends none.
   final String attribution;
   final String languageTag;
   final int width;

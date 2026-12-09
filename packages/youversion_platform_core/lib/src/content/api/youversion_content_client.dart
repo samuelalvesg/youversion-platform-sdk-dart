@@ -1,5 +1,6 @@
 import '../../http/youversion_exception.dart';
 import '../../http/youversion_http_client.dart';
+import '../../http/youversion_response_cache.dart';
 import '../../http/youversion_sdk_headers.dart';
 import '../models/bible.dart';
 import '../models/bible_book.dart';
@@ -22,43 +23,28 @@ class YouVersionContentClient {
     String? installationId,
     Uri? baseUri,
     YouVersionHttpClient? httpClient,
+    YouVersionResponseCache? responseCache,
   })  : _appKey = appKey,
         _installationId = installationId,
         _baseUri = baseUri ?? Uri.parse('https://api.youversion.com'),
-        _http = httpClient ?? YouVersionHttpClient();
+        _http = httpClient ?? YouVersionHttpClient(),
+        _cache = responseCache ?? YouVersionResponseCache.forPlatform(),
+        _ownsCache = responseCache == null;
 
   final String _appKey;
   final String? _installationId;
   final Uri _baseUri;
   final YouVersionHttpClient _http;
 
-  // In-memory only - dedups concurrent identical requests (two callers
-  // asking for the same bible/book/chapter/verse/passage/listing at once
-  // share one HTTP request) and caches completed results for this
-  // client instance's lifetime, cleared on `close()`. Matches the
-  // pattern in platform-sdk-kotlin's `BibleVersionRepository`/
-  // `BibleChapterRepository` (`Map<key, Deferred<T>>` + `Mutex`) - Dart's
-  // single-threaded event loop makes a plain `Map` race-free here as
-  // long as the `Future` is stored before the first `await`, so no
-  // Mutex/lock dependency is needed. This is NOT the "offline content
-  // cache" this package deliberately doesn't implement (see
-  // `docs/DECISIONS.md`'s "storage-agnostic" principle) - nothing here
-  // touches disk or survives past this instance's `close()`.
-  final Map<String, Object?> _cache = {};
-  final Map<String, Future<Object?>> _inFlight = {};
+  final YouVersionResponseCache _cache;
+  final bool _ownsCache;
 
-  Future<T> _dedupedCached<T>(String key, Future<T> Function() fetch) {
-    if (_cache.containsKey(key)) return Future.value(_cache[key] as T);
-    final inFlight = _inFlight[key];
-    if (inFlight != null) return inFlight.then((value) => value as T);
-
-    final future = fetch();
-    _inFlight[key] = future;
-    return future.then((value) {
-      _cache[key] = value;
-      return value;
-    }).whenComplete(() => _inFlight.remove(key));
-  }
+  Future<YouVersionCached<T>> _get<T>(Uri uri, T Function(Map<String, dynamic> body) decode) => _cache.fetch(
+        uri: uri,
+        requestHeaders: _headers,
+        send: () => _http.getJsonResponse(uri, headers: _headers, reasonForStatus: _reasonForGet),
+        decode: decode,
+      );
 
   Map<String, String> get _headers => youVersionSdkHeaders(appKey: _appKey, installationId: _installationId);
 
@@ -81,41 +67,31 @@ class YouVersionContentClient {
     List<String>? fields,
     int? pageSize,
     String? pageToken,
-  }) {
-    final key = 'listBibles:${languageRanges.join(',')}:${fields?.join(',')}:$pageSize:$pageToken';
-    return _dedupedCached(key, () async {
-      final uri = _baseUri.replace(
-        path: '/v1/bibles',
-        queryParameters: {
-          'language_ranges[]': languageRanges.isEmpty ? '*' : languageRanges.join(','),
-          if (fields != null) 'fields[]': fields,
-          if (pageSize != null) 'page_size': '$pageSize',
-          if (pageToken != null) 'page_token': pageToken,
-        },
-      );
-      final json = await _http.getJson(uri, headers: _headers, reasonForStatus: _reasonForGet);
-      return YouVersionCollection.fromJson(json, Bible.fromJson);
-    });
+  }) async {
+    final uri = _baseUri.replace(
+      path: '/v1/bibles',
+      queryParameters: {
+        'language_ranges[]': languageRanges.isEmpty ? '*' : languageRanges.join(','),
+        if (fields != null) 'fields[]': fields,
+        if (pageSize != null) 'page_size': '$pageSize',
+        if (pageToken != null) 'page_token': pageToken,
+      },
+    );
+    return (await _get(uri, (json) => YouVersionCollection.fromJson(json, Bible.fromJson))).value;
   }
 
   /// Fetches a Bible by id (basic metadata, no book list - use
   /// [getIndex] for that).
-  Future<Bible> getBible(int bibleId) {
-    return _dedupedCached('bible:$bibleId', () async {
-      final uri = _baseUri.replace(path: '/v1/bibles/$bibleId');
-      final json = await _http.getJson(uri, headers: _headers, reasonForStatus: _reasonForGet);
-      return Bible.fromJson(_unwrap(json));
-    });
+  Future<Bible> getBible(int bibleId) async {
+    final uri = _baseUri.replace(path: '/v1/bibles/$bibleId');
+    return (await _get(uri, (json) => Bible.fromJson(_unwrap(json)))).value;
   }
 
   /// Full book → chapter → verse tree for a Bible, in a single call
   /// (`GET /v1/bibles/{id}/index`), including `textDirection` (RTL/LTR).
-  Future<BibleVersionIndex> getIndex(int bibleId) {
-    return _dedupedCached('index:$bibleId', () async {
-      final uri = _baseUri.replace(path: '/v1/bibles/$bibleId/index');
-      final json = await _http.getJson(uri, headers: _headers, reasonForStatus: _reasonForGet);
-      return BibleVersionIndex.fromJson(_unwrap(json));
-    });
+  Future<BibleVersionIndex> getIndex(int bibleId) async {
+    final uri = _baseUri.replace(path: '/v1/bibles/$bibleId/index');
+    return (await _get(uri, (json) => BibleVersionIndex.fromJson(_unwrap(json)))).value;
   }
 
   /// Fetches a passage of text by its USFM id (e.g. `MAT.1.1`, `JHN.3.16-JHN.3.17`).
@@ -133,54 +109,67 @@ class YouVersionContentClient {
     String format = 'html',
     bool includeHeadings = true,
     bool includeNotes = true,
+  }) async {
+    final cached = await getPassageWithLifetime(
+      bibleId: bibleId,
+      passageId: passageId,
+      format: format,
+      includeHeadings: includeHeadings,
+      includeNotes: includeNotes,
+    );
+    return cached.value;
+  }
+
+  /// Like [getPassage], with the time until which the response may be reused
+  /// or persisted (`expiresAt`): `max-age - Age` from the response. `null`
+  /// means the response carried no usable `max-age` and must not be kept.
+  Future<YouVersionCached<BiblePassage>> getPassageWithLifetime({
+    required int bibleId,
+    required String passageId,
+    String format = 'html',
+    bool includeHeadings = true,
+    bool includeNotes = true,
   }) {
-    final key = 'passage:$bibleId:$passageId:$format:$includeHeadings:$includeNotes';
-    return _dedupedCached(key, () async {
-      final uri = _baseUri.replace(
-        path: '/v1/bibles/$bibleId/passages/$passageId',
-        queryParameters: {
-          'format': format,
-          'include_headings': '$includeHeadings',
-          'include_notes': '$includeNotes',
-        },
-      );
-      final json = await _http.getJson(uri, headers: _headers, reasonForStatus: _reasonForGet);
-      return BiblePassage.fromJson(_unwrap(json));
-    });
+    final uri = _baseUri.replace(
+      path: '/v1/bibles/$bibleId/passages/$passageId',
+      queryParameters: {
+        'format': format,
+        'include_headings': '$includeHeadings',
+        'include_notes': '$includeNotes',
+      },
+    );
+    return _get(uri, (json) => BiblePassage.fromJson(_unwrap(json)));
   }
 
   /// Lists the books of a Bible.
-  Future<List<BibleBook>> listBooks(int bibleId) {
-    return _dedupedCached('books:$bibleId', () async {
-      final uri = _baseUri.replace(path: '/v1/bibles/$bibleId/books');
-      final json = await _http.getJson(uri, headers: _headers, reasonForStatus: _reasonForGet);
+  Future<List<BibleBook>> listBooks(int bibleId) async {
+    final uri = _baseUri.replace(path: '/v1/bibles/$bibleId/books');
+    return (await _get(uri, (json) {
       final items = json['data'] as List<dynamic>? ?? const [];
       return items.map((item) => BibleBook.fromJson(item as Map<String, dynamic>)).toList();
-    });
+    }))
+        .value;
   }
 
   /// Fetches a single book (USFM, e.g. `MAT`).
-  Future<BibleBook> getBook({required int bibleId, required String bookUsfm}) {
-    return _dedupedCached('book:$bibleId:$bookUsfm', () async {
-      final uri = _baseUri.replace(path: '/v1/bibles/$bibleId/books/$bookUsfm');
-      final json = await _http.getJson(uri, headers: _headers, reasonForStatus: _reasonForGet);
-      return BibleBook.fromJson(_unwrap(json));
-    });
+  Future<BibleBook> getBook({required int bibleId, required String bookUsfm}) async {
+    final uri = _baseUri.replace(path: '/v1/bibles/$bibleId/books/$bookUsfm');
+    return (await _get(uri, (json) => BibleBook.fromJson(_unwrap(json)))).value;
   }
 
   /// Lists the chapters of a book (USFM, e.g. `MAT`).
   Future<List<BibleChapter>> listChapters({
     required int bibleId,
     required String bookUsfm,
-  }) {
-    return _dedupedCached('chapters:$bibleId:$bookUsfm', () async {
-      final uri = _baseUri.replace(
-        path: '/v1/bibles/$bibleId/books/$bookUsfm/chapters',
-      );
-      final json = await _http.getJson(uri, headers: _headers, reasonForStatus: _reasonForGet);
+  }) async {
+    final uri = _baseUri.replace(
+      path: '/v1/bibles/$bibleId/books/$bookUsfm/chapters',
+    );
+    return (await _get(uri, (json) {
       final items = json['data'] as List<dynamic>? ?? const [];
       return items.map((item) => BibleChapter.fromJson(item as Map<String, dynamic>)).toList();
-    });
+    }))
+        .value;
   }
 
   /// Fetches a single chapter (USFM, e.g. `MAT.1`).
@@ -188,14 +177,11 @@ class YouVersionContentClient {
     required int bibleId,
     required String bookUsfm,
     required String chapterId,
-  }) {
-    return _dedupedCached('chapter:$bibleId:$bookUsfm:$chapterId', () async {
-      final uri = _baseUri.replace(
-        path: '/v1/bibles/$bibleId/books/$bookUsfm/chapters/$chapterId',
-      );
-      final json = await _http.getJson(uri, headers: _headers, reasonForStatus: _reasonForGet);
-      return BibleChapter.fromJson(_unwrap(json));
-    });
+  }) async {
+    final uri = _baseUri.replace(
+      path: '/v1/bibles/$bibleId/books/$bookUsfm/chapters/$chapterId',
+    );
+    return (await _get(uri, (json) => BibleChapter.fromJson(_unwrap(json)))).value;
   }
 
   /// Lists the verses of a chapter (USFM, e.g. `MAT.1`).
@@ -203,15 +189,15 @@ class YouVersionContentClient {
     required int bibleId,
     required String bookUsfm,
     required String chapterId,
-  }) {
-    return _dedupedCached('verses:$bibleId:$bookUsfm:$chapterId', () async {
-      final uri = _baseUri.replace(
-        path: '/v1/bibles/$bibleId/books/$bookUsfm/chapters/$chapterId/verses',
-      );
-      final json = await _http.getJson(uri, headers: _headers, reasonForStatus: _reasonForGet);
+  }) async {
+    final uri = _baseUri.replace(
+      path: '/v1/bibles/$bibleId/books/$bookUsfm/chapters/$chapterId/verses',
+    );
+    return (await _get(uri, (json) {
       final items = json['data'] as List<dynamic>? ?? const [];
       return items.map((item) => BibleVerse.fromJson(item as Map<String, dynamic>)).toList();
-    });
+    }))
+        .value;
   }
 
   /// Fetches a single verse (USFM, e.g. `MAT.1.1`).
@@ -220,15 +206,11 @@ class YouVersionContentClient {
     required String bookUsfm,
     required String chapterId,
     required String verseId,
-  }) {
-    final key = 'verse:$bibleId:$bookUsfm:$chapterId:$verseId';
-    return _dedupedCached(key, () async {
-      final uri = _baseUri.replace(
-        path: '/v1/bibles/$bibleId/books/$bookUsfm/chapters/$chapterId/verses/$verseId',
-      );
-      final json = await _http.getJson(uri, headers: _headers, reasonForStatus: _reasonForGet);
-      return BibleVerse.fromJson(_unwrap(json));
-    });
+  }) async {
+    final uri = _baseUri.replace(
+      path: '/v1/bibles/$bibleId/books/$bookUsfm/chapters/$chapterId/verses/$verseId',
+    );
+    return (await _get(uri, (json) => BibleVerse.fromJson(_unwrap(json)))).value;
   }
 
   /// Single-item endpoints are wrapped as `{"data": {...}}`, same as
@@ -242,7 +224,6 @@ class YouVersionContentClient {
 
   void close() {
     _http.close();
-    _cache.clear();
-    _inFlight.clear();
+    if (_ownsCache) _cache.clear();
   }
 }

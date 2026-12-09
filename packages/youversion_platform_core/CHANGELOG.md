@@ -1,3 +1,48 @@
+## 0.5.0-alpha.1
+
+### Breaking
+
+- `defaultContentLifetime` was removed. `contentLifetime` now returns `null`
+  when the response has no `Cache-Control` or no `max-age`; treat `null` as
+  'do not reuse'. The content and languages clients keep completed responses
+  only while `max-age - Age` allows, so a response without `max-age` is fetched
+  again on the next call.
+
+### Added
+
+- `YouVersionResponseCache`: in-memory cache that follows `Cache-Control`,
+  `Age` and `Vary` (key = full URL + `Vary` request headers; a 5xx, `no-store`,
+  `no-cache`, `Vary: *` or a response without `max-age` is never stored;
+  identical concurrent requests share one call). `shared: true` never stores
+  `private` responses. On Flutter Web the default only deduplicates in-flight
+  requests (the browser already caches `fetch`, and CORS hides `Age`/`Vary`).
+- `responseCache:` parameter on `YouVersionContentClient` and
+  `YouVersionLanguagesClient`: inject one cache per user session, a fake clock
+  in tests, or a cache that never stores. `close()` clears only a cache the
+  client created.
+- `YouVersionHttpClient.getJsonResponse` (body, status and lower-case headers);
+  `getJson` is unchanged.
+- `YouVersionContentClient.getPassageWithLifetime`: the passage with the time
+  until which it may be reused or persisted (`expiresAt`, `null` = do not keep).
+- `YouVersionCacheControl`, `YouVersionJsonResponse`, `YouVersionCached`.
+- New `YouVersionLicensesClient.licensesForBible(bibleId)` (`GET /v1/licenses`)
+  and `YouVersionLicense`. `204` is an empty list; responses are reused only
+  while `max-age` allows. `developer_id`, `all_available` and `content_type`
+  are not supported yet.
+- `YouVersionImagesClient` now deduplicates identical concurrent calls and
+  reuses a response only while its `max-age` allows (images are `private`,
+  never stored by a `shared` cache). It accepts `responseCache:`.
+- `VerseImage.fromJson`: a missing or `null` `attribution` is now `''` instead
+  of throwing.
+- New `artLanguageRange(languageTag)`: the `language_ranges[]` value that finds
+  art (base language; `zh-CN`, `zh-TW`, `zh-HK` for Chinese; `und` -> `en`).
+  Regional tags such as `pt-BR` have no art and answer `204`.
+
+### Fixed
+
+- `youVersionSdkVersion` (the `X-YVP-Sdk` header) said `0.2.0`; it now matches
+  the package version.
+
 ## 0.4.0-alpha.2
 
 - New `YouVersionFontsClient` (`GET /v1/fonts/{id}`) and `YouVersionFont`

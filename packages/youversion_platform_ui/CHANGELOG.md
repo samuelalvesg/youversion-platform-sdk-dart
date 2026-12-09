@@ -1,3 +1,11 @@
+## 0.5.0-alpha.1
+
+- New `VerseImageView`: shows a `VerseImage` from `YouVersionImagesClient`,
+  reserving space from `aspectRatio` before the bytes arrive, with the credit
+  line under the art (hidden when empty), an `errorBuilder` (or nothing) when
+  the image fails, a `semanticLabel` (`null` hides the art from assistive
+  technology) and an opt-in `brandingOverlay` (off by default).
+
 ## 0.4.0-alpha.2
 
 - `BibleTextView` footer can carry a publisher link: new optional

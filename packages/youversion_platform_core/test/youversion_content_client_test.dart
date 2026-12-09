@@ -170,6 +170,7 @@ void main() {
             'data': {'id': 206, 'title': 'World English Bible'},
           }),
           200,
+          headers: {'cache-control': 'max-age=3600'},
         );
       });
 
@@ -236,6 +237,7 @@ void main() {
             'data': {'id': 206, 'title': 'World English Bible'},
           }),
           200,
+          headers: {'cache-control': 'max-age=3600'},
         );
       });
 
@@ -267,6 +269,125 @@ void main() {
       } on YouVersionException catch (e) {
         expect(e.reason, YouVersionErrorReason.missingAuthentication);
       }
+    });
+  });
+  group('YouVersionContentClient response cache', () {
+    final bibleBody = jsonEncode({
+      'data': {'id': 206, 'title': 'World English Bible'},
+    });
+    final passageBody = jsonEncode({
+      'data': {'id': 'JHN.3.16', 'content': '<p>x</p>', 'reference': 'John 3:16'},
+    });
+
+    YouVersionContentClient clientFor(
+      MockClient mock, {
+      YouVersionResponseCache? cache,
+    }) =>
+        YouVersionContentClient(
+          appKey: 'k',
+          httpClient: YouVersionHttpClient(client: mock),
+          responseCache: cache,
+        );
+
+    test('a response without max-age is requested again on every call', () async {
+      var calls = 0;
+      final content = clientFor(MockClient((request) async {
+        calls++;
+        return http.Response(bibleBody, 200);
+      }));
+
+      await content.getBible(206);
+      await content.getBible(206);
+
+      expect(calls, 2);
+    });
+
+    test('max-age is honoured with the injected clock', () async {
+      var calls = 0;
+      var now = DateTime.utc(2026, 12, 9);
+      final content = clientFor(
+        MockClient((request) async {
+          calls++;
+          return http.Response(bibleBody, 200, headers: {'cache-control': 'max-age=60'});
+        }),
+        cache: YouVersionResponseCache(clock: () => now),
+      );
+
+      await content.getBible(206);
+      now = now.add(const Duration(seconds: 30));
+      await content.getBible(206);
+      expect(calls, 1);
+
+      now = now.add(const Duration(seconds: 31));
+      await content.getBible(206);
+      expect(calls, 2);
+    });
+
+    test('getPassageWithLifetime: expiresAt = now + (max-age - Age) (R5.1)', () async {
+      final now = DateTime.utc(2026, 12, 9, 10);
+      final content = clientFor(
+        MockClient((request) async => http.Response(
+              passageBody,
+              200,
+              headers: {'cache-control': 'max-age=100', 'age': '40'},
+            )),
+        cache: YouVersionResponseCache(clock: () => now),
+      );
+
+      final cached = await content.getPassageWithLifetime(bibleId: 1, passageId: 'JHN.3.16');
+
+      expect(cached.expiresAt, now.add(const Duration(seconds: 60)));
+      expect(cached.value.id, 'JHN.3.16');
+    });
+
+    test('getPassageWithLifetime: no max-age gives expiresAt null (R5.2)', () async {
+      final content = clientFor(MockClient((request) async => http.Response(passageBody, 200)));
+
+      final cached = await content.getPassageWithLifetime(bibleId: 1, passageId: 'JHN.3.16');
+
+      expect(cached.expiresAt, isNull);
+    });
+
+    test('getPassage and getPassageWithLifetime share the cache entry', () async {
+      var calls = 0;
+      final content = clientFor(MockClient((request) async {
+        calls++;
+        return http.Response(passageBody, 200, headers: {'cache-control': 'max-age=60'});
+      }));
+
+      await content.getPassage(bibleId: 1, passageId: 'JHN.3.16');
+      await content.getPassageWithLifetime(bibleId: 1, passageId: 'JHN.3.16');
+
+      expect(calls, 1);
+    });
+
+    test('close() clears a cache the client created and leaves an injected one', () async {
+      var calls = 0;
+      final mock = MockClient((request) async {
+        calls++;
+        return http.Response(bibleBody, 200, headers: {'cache-control': 'max-age=60'});
+      });
+      final injected = YouVersionResponseCache();
+
+      final owner = clientFor(mock, cache: injected);
+      await owner.getBible(206);
+      owner.close();
+      await clientFor(mock, cache: injected).getBible(206);
+      expect(calls, 1);
+    });
+
+    test('a 5xx with max-age is not stored', () async {
+      var calls = 0;
+      final content = clientFor(MockClient((request) async {
+        calls++;
+        if (calls == 1) return http.Response('down', 503, headers: {'cache-control': 'max-age=60'});
+        return http.Response(bibleBody, 200);
+      }));
+
+      await expectLater(content.getBible(206), throwsA(isA<YouVersionException>()));
+      await content.getBible(206);
+
+      expect(calls, 2);
     });
   });
 }

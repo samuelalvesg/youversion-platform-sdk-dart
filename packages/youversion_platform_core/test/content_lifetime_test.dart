@@ -17,10 +17,10 @@ void main() {
     expect(contentLifetime(cacheControl: 'max-age=60, no-cache'), isNull);
   });
 
-  test('missing or unusable max-age falls back to seven days', () {
-    expect(contentLifetime(), defaultContentLifetime);
-    expect(contentLifetime(cacheControl: 'public'), defaultContentLifetime);
-    expect(contentLifetime(cacheControl: 'max-age=abc'), defaultContentLifetime);
+  test('missing or unusable max-age means do not reuse', () {
+    expect(contentLifetime(), isNull);
+    expect(contentLifetime(cacheControl: 'public'), isNull);
+    expect(contentLifetime(cacheControl: 'max-age=abc'), isNull);
   });
 
   test('accepts the quoted-string argument form', () {

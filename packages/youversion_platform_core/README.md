@@ -27,6 +27,16 @@ dependencies:
   youversion_platform_core: ^0.2.0
 ```
 
+## Caching
+
+Unlike the Kotlin, Swift and React SDKs, Dart has no automatic HTTP cache, so
+this package keeps an in-memory `YouVersionResponseCache` per client. It
+follows each response's `Cache-Control: max-age` minus `Age`, keys by URL and
+`Vary`, never stores a 5xx and never reuses a response without `max-age`.
+Inject one with `responseCache:` to share it across the clients of one user.
+An app that adds its own cache (disk, for example) must follow the same
+rules; `getPassageWithLifetime` returns the expiry to persist.
+
 ## Content API
 
 ```dart

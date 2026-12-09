@@ -1,3 +1,9 @@
+## 0.5.0-alpha.1
+
+- Version aligned with the whole SDK (`v0.5.0-alpha.1`). No code change:
+  `youversion_platform_core` and `youversion_platform_ui` are in
+  `0.5.0-alpha.1` too.
+
 ## 0.4.0-alpha.2
 
 - Versão alinhada ao pacote inteiro do SDK (`v0.4.0-alpha.2`). Sem mudança de

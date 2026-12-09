@@ -1,5 +1,6 @@
 import '../../http/youversion_exception.dart';
 import '../../http/youversion_http_client.dart';
+import '../../http/youversion_response_cache.dart';
 import '../../http/youversion_sdk_headers.dart';
 import '../models/verse_image.dart';
 
@@ -7,19 +8,22 @@ import '../models/verse_image.dart';
 /// auth only, no sign-in. Contract from developers.youversion.com/guides/images.
 ///
 /// Responses are `Cache-Control: private` and image ids are minted per
-/// response: cache per user/session with a key that includes the request
-/// parameters, never share them, and do not store ids. This client keeps no
-/// cache of its own; the rule applies to whoever caches the responses.
+/// response. They are kept in memory only while `max-age` allows, per client
+/// (or per injected [YouVersionResponseCache], which should be one per user),
+/// never in a `shared` cache. Do not persist image ids.
 class YouVersionImagesClient {
   YouVersionImagesClient({
     required String appKey,
     String? installationId,
     Uri? baseUri,
     YouVersionHttpClient? httpClient,
+    YouVersionResponseCache? responseCache,
   })  : _appKey = appKey,
         _installationId = installationId,
         _baseUri = baseUri ?? Uri.parse('https://api.youversion.com'),
-        _http = httpClient ?? YouVersionHttpClient();
+        _http = httpClient ?? YouVersionHttpClient(),
+        _cache = responseCache ?? YouVersionResponseCache.forPlatform(),
+        _ownsCache = responseCache == null;
 
   static const maxQueryLength = 100;
   static const maxPageSize = 99;
@@ -28,6 +32,18 @@ class YouVersionImagesClient {
   final String? _installationId;
   final Uri _baseUri;
   final YouVersionHttpClient _http;
+  final YouVersionResponseCache _cache;
+  final bool _ownsCache;
+
+  Future<T> _get<T>(Uri uri, T Function(Map<String, dynamic> body) decode) async {
+    final cached = await _cache.fetch(
+      uri: uri,
+      requestHeaders: _headers,
+      send: () => _http.getJsonResponse(uri, headers: _headers, reasonForStatus: _reason),
+      decode: decode,
+    );
+    return cached.value;
+  }
 
   Map<String, String> get _headers =>
       youVersionSdkHeaders(appKey: _appKey, installationId: _installationId);
@@ -48,14 +64,13 @@ class YouVersionImagesClient {
   /// malformed or unknown id answers `404`.
   Future<VerseImage> getImage(String id) async {
     final uri = _baseUri.replace(pathSegments: ['v1', 'images', id]);
-    final json =
-        await _http.getJson(uri, headers: _headers, reasonForStatus: _reason);
-    return VerseImage.fromJson(json);
+    return _get(uri, VerseImage.fromJson);
   }
 
   /// Full image records, optionally for one [passageId] (a verse or verse
   /// range; chapter ids such as `JHN.3` are not supported) and/or art
-  /// language. Regional tags such as `es-MX` have no art here: send `es`.
+  /// language. Regional tags such as `es-MX` have no art here: build the range
+  /// with [artLanguageRange] (the client sends [languageRanges] as given).
   /// No match is an empty page (the API answers `204`).
   Future<VerseImagePage> listImages({
     String? passageId,
@@ -74,11 +89,7 @@ class YouVersionImagesClient {
         if (pageToken != null) 'page_token': [pageToken],
       },
     );
-    final json =
-        await _http.getJson(uri, headers: _headers, reasonForStatus: _reason);
-    return json.isEmpty
-        ? const VerseImagePage.empty()
-        : VerseImagePage.fromJson(json);
+    return _get(uri, (json) => json.isEmpty ? const VerseImagePage.empty() : VerseImagePage.fromJson(json));
   }
 
   /// Image references matching [query]; the Bible [bibleId] decides the
@@ -104,12 +115,11 @@ class YouVersionImagesClient {
         if (pageToken != null) 'page_token': [pageToken],
       },
     );
-    final json =
-        await _http.getJson(uri, headers: _headers, reasonForStatus: _reason);
-    return json.isEmpty
-        ? const ImageSearchPage.empty()
-        : ImageSearchPage.fromJson(json);
+    return _get(uri, (json) => json.isEmpty ? const ImageSearchPage.empty() : ImageSearchPage.fromJson(json));
   }
 
-  void close() => _http.close();
+  void close() {
+    _http.close();
+    if (_ownsCache) _cache.clear();
+  }
 }

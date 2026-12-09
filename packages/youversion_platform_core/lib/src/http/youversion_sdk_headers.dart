@@ -1,6 +1,6 @@
 /// Package version reported in the `X-YVP-Sdk` header - keep in sync with
 /// `pubspec.yaml` on every release.
-const String youVersionSdkVersion = '0.2.0';
+const String youVersionSdkVersion = '0.5.0-alpha.1';
 
 /// Builds the headers common to every App Key-authenticated call, the
 /// same ones the official SDKs always send (`x-yvp-sdk`,

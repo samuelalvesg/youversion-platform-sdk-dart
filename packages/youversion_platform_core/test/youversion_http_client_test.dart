@@ -64,5 +64,59 @@ void main() {
         expect(e.reason, YouVersionErrorReason.notPermitted);
       }
     });
+
+    group('getJsonResponse', () {
+      test('returns status, lower-case headers and the decoded body (R3.1)', () async {
+        final client = YouVersionHttpClient(
+          client: MockClient(
+            (request) async => http.Response(
+              '{"a":1}',
+              200,
+              headers: {'Cache-Control': 'max-age=60', 'Age': '10', 'Vary': 'Accept-Language, X-Other'},
+            ),
+          ),
+        );
+
+        final response = await client.getJsonResponse(Uri.parse('https://api.youversion.com/v1/x'));
+
+        expect(response.statusCode, 200);
+        expect(response.body, {'a': 1});
+        expect(response.headers['cache-control'], 'max-age=60');
+        expect(response.age, '10');
+        expect(response.cacheControl.maxAge, 60);
+        expect(response.vary, ['accept-language', 'x-other']);
+      });
+
+      test('an empty 204 body is an empty map', () async {
+        final client = YouVersionHttpClient(client: MockClient((request) async => http.Response('', 204)));
+
+        final response = await client.getJsonResponse(Uri.parse('https://api.youversion.com/v1/x'));
+
+        expect(response.statusCode, 204);
+        expect(response.body, isEmpty);
+        expect(response.vary, isEmpty);
+      });
+
+      test('getJson still returns only the body', () async {
+        final client = YouVersionHttpClient(client: MockClient((request) async => http.Response('{"a":1}', 200)));
+
+        expect(await client.getJson(Uri.parse('https://api.youversion.com/v1/x')), {'a': 1});
+      });
+
+      test('429 keeps rateLimited with retryAfter', () async {
+        final client = YouVersionHttpClient(
+          client: MockClient((request) async => http.Response('', 429, headers: {'retry-after': '600'})),
+        );
+
+        await expectLater(
+          client.getJsonResponse(Uri.parse('https://api.youversion.com/v1/x')),
+          throwsA(
+            isA<YouVersionException>()
+                .having((e) => e.reason, 'reason', YouVersionErrorReason.rateLimited)
+                .having((e) => e.retryAfter, 'retryAfter', const Duration(seconds: 600)),
+          ),
+        );
+      });
+    });
   });
 }
