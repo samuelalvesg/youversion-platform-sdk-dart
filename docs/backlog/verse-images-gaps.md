@@ -1,7 +1,8 @@
 # Verse images: close the gaps against the official guide (registered 2026-12-08)
 
-> Status: 📝 registered, decided, not started (step 3 of the order decided
-> 2026-12-08, see "Owner decisions 2026-12-08" below) | Then a tag, then
+> Status: 📐 designed 2026-12-09, not started (step 3 of the order decided
+> 2026-12-08, see `owner-decisions-2026-12-08.md`; design and handoff:
+> [`implementation-handoff-cache-licenses-images.md`](implementation-handoff-cache-licenses-images.md)) | Then a tag, then
 > `bible_with_me` bumps its git `ref` to that tag (app item:
 > `bible_with_me/docs/BACKLOG.md` § "Imagens de versículo"). App use decided:
 > Home + verse actions only, no search, no English fallback art, share only;

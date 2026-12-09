@@ -1,6 +1,8 @@
 # Licenses API client (registered 2026-12-08)
 
-> Status: 📝 registered, decided, not started (step 2 of the order above).
+> Status: 📐 designed 2026-12-09, not started (step 2 of the order in
+> `owner-decisions-2026-12-08.md`; design and handoff:
+> [`implementation-handoff-cache-licenses-images.md`](implementation-handoff-cache-licenses-images.md)).
 > Source: https://developers.youversion.com/api/licenses (public reference,
 > read 2026-12-08). Parity row P6. Consumer: `bible_with_me` ADR 0002 Emenda 2
 > (publisher from the license `organization_id`; copyright-text matching stays

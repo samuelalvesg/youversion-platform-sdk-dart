@@ -1,7 +1,9 @@
 # Caching compliance with the official "Caching responses" guide (registered 2026-12-08)
 
-> Status: 📝 registered, decided, not started (step 1, first of the order
-> decided 2026-12-08) | Severity: CORRECT (compliance) |
+> Status: 📐 designed 2026-12-09, not started (step 1, first of the order
+> decided 2026-12-08; design and handoff:
+> [`implementation-handoff-cache-licenses-images.md`](implementation-handoff-cache-licenses-images.md))
+> | Severity: CORRECT (compliance) |
 > Source: [`docs/platform-api/caching.md`](docs/platform-api/caching.md) (summary
 > of https://developers.youversion.com/guides/caching, also read directly
 > 2026-12-08). Rule: follow each response's `Cache-Control`; no
@@ -43,9 +45,25 @@ claim); the guide wins either way.
   - R2.3 WHEN the response is 503 with `max-age=60` THEN the next call
     requests again.
   - R2.4 WHEN the response is `private` THEN it is kept only in that client
-    instance (never in a static/shared map) and cleared on `close()`.
+    instance or in a cache the caller injected for the same user (never in a
+    static map), and cleared by its owner: `close()` for a cache the client
+    created, the caller's `clear()` for an injected one.
+  - R2.5 WHEN the cache is in `shared` mode and the response is `private`
+    THEN it is not stored, and a caller that joined the same in-flight
+    request sends its own request.
+  - R2.6 WHEN the response has `Vary: *` THEN it is not stored.
 - R3 `YouVersionHttpClient` SHALL expose response headers to callers
-  (`getJsonWithHeaders` or equivalent; name at review).
+  through `getJsonResponse` (decided 2026-12-09); `getJson` keeps its
+  signature.
+  - R3.1 WHEN the response has `Cache-Control: max-age=60` and `Age: 10`
+    THEN `getJsonResponse(...).headers['cache-control']` is `max-age=60` and
+    `age` is `10`.
+- R5 `YouVersionContentClient.getPassageWithLifetime` SHALL return the
+  passage with `expiresAt` = time received + lifetime from R1, or `null` when
+  the response was not stored.
+  - R5.1 WHEN `max-age=100`, `Age: 40`, fake clock at T THEN `expiresAt` is
+    T + 60 s.
+  - R5.2 WHEN there is no `max-age` THEN `expiresAt` is `null`.
 - R4 README/DECISIONS: Dart has no automatic HTTP cache (unlike Kotlin/Swift/
   React per the guide); apps that add one must follow R1/R2.
 
