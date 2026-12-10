@@ -468,6 +468,17 @@ class _BibleTextViewState extends State<BibleTextView> {
     );
   }
 
+  Color _highlightColor(String stored) {
+    String hex;
+    try {
+      hex = HighlightColors.displayColor(stored,
+          colorblind: widget.colorblindPalette);
+    } on ArgumentError {
+      hex = stored;
+    }
+    return Color(int.tryParse('FF$hex', radix: 16) ?? 0xFF9E9E9E);
+  }
+
   InlineSpan _buildVerseSpan(BibleVerseBlock block, BibleTextTheme textTheme,
       ReaderColorScheme readerColors) {
     final chapterId = widget.chapterId;
@@ -482,9 +493,7 @@ class _BibleTextViewState extends State<BibleTextView> {
 
     var baseStyle = textTheme.scriptureM;
     if (highlightHex != null) {
-      final displayHex = HighlightColors.displayColor(highlightHex,
-          colorblind: widget.colorblindPalette);
-      final color = Color(int.parse('FF$displayHex', radix: 16));
+      final color = _highlightColor(highlightHex);
       baseStyle = baseStyle.copyWith(
           background: Paint()..color = readerColors.highlightOverlay(color));
     }

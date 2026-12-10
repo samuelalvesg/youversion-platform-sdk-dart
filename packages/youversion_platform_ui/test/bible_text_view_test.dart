@@ -302,6 +302,13 @@ void main() {
       expect(bg, overlay(tester, HighlightColors.yellow));
     });
 
+    testWidgets('an 8-digit stored hex does not throw during build',
+        (tester) async {
+      final bg = await paintedBackground(tester, 'fffe00ff', colorblind: true);
+      expect(tester.takeException(), isNull);
+      expect(bg, isNotNull);
+    });
+
     testWidgets('R1.3 paints a hex outside both palettes as is',
         (tester) async {
       final bg = await paintedBackground(tester, '44aa44', colorblind: true);

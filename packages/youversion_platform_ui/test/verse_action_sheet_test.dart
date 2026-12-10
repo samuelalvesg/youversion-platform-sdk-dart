@@ -35,6 +35,54 @@ void main() {
     expect(tapped, HighlightColors.all.first);
   });
 
+  group('host-passed colors', () {
+    Future<List<Color?>> swatches(WidgetTester tester, {required bool colorblind}) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: VerseActionSheet(
+              colors: HighlightColors.colorblindSafe,
+              colorblindPalette: colorblind,
+            ),
+          ),
+        ),
+      );
+      return tester
+          .widgetList<Container>(find.byWidgetPredicate(_isColorSwatch))
+          .map((c) => (c.decoration as BoxDecoration).color)
+          .toList();
+    }
+
+    Color rgb(String hex) => Color(int.parse('FF$hex', radix: 16));
+
+    testWidgets('flag off draws a safe list exactly as given', (tester) async {
+      expect(await swatches(tester, colorblind: false), HighlightColors.colorblindSafe.map(rgb).toList());
+    });
+
+    testWidgets('flag on keeps a safe list safe', (tester) async {
+      expect(await swatches(tester, colorblind: true), HighlightColors.colorblindSafe.map(rgb).toList());
+    });
+
+    testWidgets('an 8-digit custom hex does not throw and is reported as given', (tester) async {
+      String? tapped;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: VerseActionSheet(
+              colors: const ['fffe00ff'],
+              selectedColor: 'fffe00ff',
+              colorblindPalette: true,
+              onColorSelected: (hex) => tapped = hex,
+            ),
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.byWidgetPredicate(_isColorSwatch));
+      expect(tapped, 'fffe00ff');
+    });
+  });
+
   group('colorblindPalette', () {
     Future<void> pump(WidgetTester tester, {bool colorblind = true, String? selected, ValueChanged<String>? onColor}) {
       return tester.pumpWidget(

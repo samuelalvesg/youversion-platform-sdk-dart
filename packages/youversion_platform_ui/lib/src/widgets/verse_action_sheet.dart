@@ -10,7 +10,7 @@ import '../l10n/youversion_ui_strings.dart';
 /// core's hex-only constants. Looked up by canonical hex so a colour-blind
 /// swatch is named by its index, never read out as a raw hex.
 String _highlightColorLabel(YouVersionUiLocalizations strings, String hex) {
-  return switch (HighlightColors.canonicalColor(hex)) {
+  return switch (_canonicalOr(hex, hex)) {
     HighlightColors.yellow => strings.highlightColorYellow,
     HighlightColors.green => strings.highlightColorGreen,
     HighlightColors.cyan => strings.highlightColorCyan,
@@ -18,6 +18,14 @@ String _highlightColorLabel(YouVersionUiLocalizations strings, String hex) {
     HighlightColors.pink => strings.highlightColorPink,
     _ => hex,
   };
+}
+
+String? _canonicalOr(String hex, String? fallback) {
+  try {
+    return HighlightColors.canonicalColor(hex);
+  } on ArgumentError {
+    return fallback;
+  }
 }
 
 /// Bottom sheet shown when a verse/passage is selected: copy, share, and
@@ -56,13 +64,12 @@ class VerseActionSheet extends StatefulWidget {
   /// with a selection ring.
   final String? selectedColor;
 
-  /// Which palette to show as swatches - defaults to
-  /// [HighlightColors.all], the same fixed 5-color set every official
-  /// SDK uses. A host app can pass [HighlightColors.colorblindSafe]
-  /// instead (or any other 5-hex list) as a user-facing accessibility
-  /// preference - swapping this never touches highlights already
-  /// created with a color from the OTHER palette, each highlight just
-  /// stores its own hex regardless of which list offered it.
+  /// Which swatches to offer - defaults to [HighlightColors.all]. Drawn
+  /// exactly as given unless [colorblindPalette] is true, in which case each
+  /// palette entry is drawn as its colour-blind-safe counterpart. Whatever
+  /// the list, [onColorSelected] reports the canonical (standard-palette,
+  /// lowercase) hex, so the account stores one value per colour; a custom hex
+  /// outside both palettes is reported lowercased and unchanged.
   final List<String> colors;
 
   /// Shows each swatch of [colors] as its colour-blind-safe counterpart.
@@ -77,17 +84,20 @@ class VerseActionSheet extends StatefulWidget {
 class _VerseActionSheetState extends State<VerseActionSheet> {
   late String? _selectedColor = _canonicalOrNull(widget.selectedColor);
 
-  static String? _canonicalOrNull(String? hex) {
-    if (hex == null) return null;
+  static String? _canonicalOrNull(String? hex) => hex == null ? null : _canonicalOr(hex, null);
+
+  // Only converts when the host opted in; otherwise [colors] is drawn as given.
+  String _swatchHex(String hex) {
+    if (!widget.colorblindPalette) return hex;
     try {
-      return HighlightColors.canonicalColor(hex);
+      return HighlightColors.displayColor(hex, colorblind: true);
     } on ArgumentError {
-      return null;
+      return hex;
     }
   }
 
   void _selectColor(String hex) {
-    final canonical = HighlightColors.canonicalColor(hex);
+    final canonical = _canonicalOr(hex, hex)!;
     setState(() => _selectedColor = canonical);
     widget.onColorSelected?.call(canonical);
   }
@@ -114,9 +124,9 @@ class _VerseActionSheetState extends State<VerseActionSheet> {
                 children: [
                   for (final hex in widget.colors)
                     _ColorSwatch(
-                      hex: HighlightColors.displayColor(hex, colorblind: widget.colorblindPalette),
+                      hex: _swatchHex(hex),
                       label: _highlightColorLabel(strings, hex),
-                      selected: HighlightColors.canonicalColor(hex) == _selectedColor,
+                      selected: _canonicalOr(hex, null) == _selectedColor,
                       onTap: () => _selectColor(hex),
                     ),
                   if (_selectedColor != null)
@@ -166,7 +176,7 @@ class _ColorSwatch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = Color(int.parse('FF$hex', radix: 16));
+    final color = Color(int.tryParse('FF$hex', radix: 16) ?? 0xFF9E9E9E);
     return Semantics(
       label: label,
       button: true,
