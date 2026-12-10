@@ -126,10 +126,23 @@ void main() {
 
     await tester.tap(find.textContaining('loved'));
     await tester.pumpAndSettle();
+    final greenSwatch = tester.widget<Container>(
+      find.descendant(
+        of: find.byWidgetPredicate((w) => w is Semantics && w.properties.label == 'Green highlight'),
+        matching: find.byType(Container),
+      ),
+    );
+    expect((greenSwatch.decoration as BoxDecoration).color, Color(int.parse('FF${HighlightColors.colorblindBluishGreen}', radix: 16)));
     await tester.tap(find.bySemanticsLabel('Green highlight'));
     await tester.pumpAndSettle();
 
     expect(sentColor, '5dff79');
+    final background = _verseBackground(tester, 'loved');
+    final safe = Color(int.parse('FF${HighlightColors.colorblindBluishGreen}', radix: 16));
+    final standard = Color(int.parse('FF${HighlightColors.green}', radix: 16));
+    expect(background, isNotNull);
+    expect(background?.toARGB32(), isNot(ReaderColorScheme.of(tester.element(find.byType(BibleTextView))).highlightOverlay(standard).toARGB32()));
+    expect(background?.toARGB32(), ReaderColorScheme.of(tester.element(find.byType(BibleTextView))).highlightOverlay(safe).toARGB32());
   });
 
   testWidgets('picking a highlight color marks the verse immediately, even signed out (offline-queued)', (
@@ -261,4 +274,17 @@ void main() {
     final backButtonContext = tester.element(find.byType(BackButtonIcon));
     expect(IconTheme.of(backButtonContext).color, ReaderTheme.trueBlack.foreground);
   });
+}
+
+Color? _verseBackground(WidgetTester tester, String text) {
+  Color? found;
+  for (final rich in tester.widgetList<RichText>(find.byType(RichText))) {
+    rich.text.visitChildren((span) {
+      if (span is TextSpan && span.text?.contains(text) == true) {
+        found = span.style?.background?.color;
+      }
+      return true;
+    });
+  }
+  return found;
 }
