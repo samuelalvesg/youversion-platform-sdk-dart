@@ -7,8 +7,14 @@
 - Screen-reader names for highlight swatches are by index (existing
   `highlightColor*` strings) for both palettes; a safe-palette swatch is no
   longer read as its raw hex.
-- Behaviour note: `onColorSelected` now always receives the canonical hex,
-  also when a host passes `colors: HighlightColors.colorblindSafe`.
+- Behaviour changes for hosts that pass `colors:` to `VerseActionSheet`:
+  `onColorSelected` now always receives the canonical (standard-palette)
+  hex, so a host passing `HighlightColors.colorblindSafe` gets the standard
+  hex of the same index instead of the safe one; a custom hex outside both
+  palettes is reported lowercased (and without `#`). With the default
+  `colorblindPalette: false`, `colors` is drawn exactly as given.
+- Malformed stored hexes (not 6 digits) no longer throw while building
+  `BibleTextView` or `VerseActionSheet`; they are painted/reported as given.
 
 ## 0.4.0-alpha.2
 

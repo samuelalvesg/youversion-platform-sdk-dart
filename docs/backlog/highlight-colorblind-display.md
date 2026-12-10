@@ -4,7 +4,8 @@
 > (pt-BR): "eu recomendaria convert on display para manter coerente - e manter
 > para daltônico true por padrão". Order: this item → tag → `bible_with_me`
 > (§ "Cores de destaque: paleta para daltonismo convertida na exibição" in its
-> `docs/BACKLOG.md`). Non-breaking (additive API; existing constants unchanged).
+> `docs/BACKLOG.md`). Additive API with defaults that keep the display; one behaviour change for
+> hosts passing `colors:` (`onColorSelected` now reports the canonical hex).
 
 **Facts (checked 2026-12-09):**
 - The Highlights API accepts any `color` matching `^[0-9a-f]{6}$` (official
@@ -61,7 +62,7 @@ a swatch.
 **R3 `_ui` takes a `colorblind` flag.** `VerseActionSheet` and `BibleTextView`
 (and `BibleReader` in `_reader`, passing it through) SHALL accept
 `bool colorblindPalette = false` (default keeps today's behaviour for other
-apps: non-breaking).
+apps; `colors` is drawn as given when the flag is off).
 - R3.1 WHEN `colorblindPalette: true` THEN the sheet offers the 5 safe swatches,
   `BibleTextView` paints `displayColor(stored, colorblind: true)` for each
   verse, and the selected-swatch ring compares `canonicalColor` values (a verse
@@ -74,7 +75,7 @@ apps: non-breaking).
 
 **R4 Docs.** The `HighlightColors` doc comment SHALL state the new rule
 (store canonical, convert on display); `CHANGELOG.md` (core, ui, reader) lists
-the additions as non-breaking.
+the additions and the `onColorSelected` canonical-hex behaviour change.
 
 Tests: unit tests for R1.1-R1.6 (table over all 10 palette hexes + 2 outside
 hexes + invalid input); widget tests with fakes for R2.1, R3.1, R3.2, R3.3
