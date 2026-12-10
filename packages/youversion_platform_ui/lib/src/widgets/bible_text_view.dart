@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:youversion_platform_core/youversion_platform_core.dart';
 
 import '../rendering/bible_text_node.dart';
 import '../rendering/verse_gesture_recognizer.dart';
@@ -38,6 +39,7 @@ class BibleTextView extends StatefulWidget {
     this.onFooterLinkTap,
     this.selectedVerseIds = const {},
     this.highlightsByVerseId = const {},
+    this.colorblindPalette = false,
     this.notedVerseIds = const {},
     this.isRightToLeft = false,
     this.initBold = false,
@@ -89,6 +91,11 @@ class BibleTextView extends StatefulWidget {
   /// Saved highlight color (hex, from `HighlightColors`) per full USFM
   /// verse id - drawn as that verse's text background.
   final Map<String, String> highlightsByVerseId;
+
+  /// Paints each highlight with `HighlightColors.displayColor(stored,
+  /// colorblind: colorblindPalette)`: the safe palette when true, the
+  /// standard one when false (even for a hex stored from the safe palette).
+  final bool colorblindPalette;
 
   /// Full USFM ids (e.g. `"JHN.3.16"`) of every verse with a caller-side
   /// note attached (this package has no note storage/model of its own -
@@ -475,7 +482,9 @@ class _BibleTextViewState extends State<BibleTextView> {
 
     var baseStyle = textTheme.scriptureM;
     if (highlightHex != null) {
-      final color = Color(int.parse('FF$highlightHex', radix: 16));
+      final displayHex = HighlightColors.displayColor(highlightHex,
+          colorblind: widget.colorblindPalette);
+      final color = Color(int.parse('FF$displayHex', radix: 16));
       baseStyle = baseStyle.copyWith(
           background: Paint()..color = readerColors.highlightOverlay(color));
     }

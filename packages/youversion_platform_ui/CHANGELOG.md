@@ -1,3 +1,15 @@
+## Unreleased
+
+- `VerseActionSheet` and `BibleTextView` take `colorblindPalette` (default
+  `false`). `BibleTextView` paints `displayColor` of each stored highlight;
+  the sheet shows the safe swatches and reports the canonical hex, and its
+  selected ring compares canonical values.
+- Screen-reader names for highlight swatches are by index (existing
+  `highlightColor*` strings) for both palettes; a safe-palette swatch is no
+  longer read as its raw hex.
+- Behaviour note: `onColorSelected` now always receives the canonical hex,
+  also when a host passes `colors: HighlightColors.colorblindSafe`.
+
 ## 0.4.0-alpha.2
 
 - `BibleTextView` footer can carry a publisher link: new optional
