@@ -7,9 +7,10 @@ import '../l10n/youversion_ui_strings.dart';
 /// Screen-reader label for a highlight-color swatch. `HighlightColors` is a
 /// fixed 5-color palette (not remote, see [HighlightColors] doc comment),
 /// so this mapping is safe to hardcode rather than threading a name through
-/// core's hex-only constants.
+/// core's hex-only constants. Looked up by canonical hex so a colour-blind
+/// swatch is named by its index, never read out as a raw hex.
 String _highlightColorLabel(YouVersionUiLocalizations strings, String hex) {
-  return switch (hex) {
+  return switch (_canonicalOr(hex, hex)) {
     HighlightColors.yellow => strings.highlightColorYellow,
     HighlightColors.green => strings.highlightColorGreen,
     HighlightColors.cyan => strings.highlightColorCyan,
@@ -17,6 +18,14 @@ String _highlightColorLabel(YouVersionUiLocalizations strings, String hex) {
     HighlightColors.pink => strings.highlightColorPink,
     _ => hex,
   };
+}
+
+String? _canonicalOr(String hex, String? fallback) {
+  try {
+    return HighlightColors.canonicalColor(hex);
+  } on ArgumentError {
+    return fallback;
+  }
 }
 
 /// Bottom sheet shown when a verse/passage is selected: copy, share, and
@@ -43,6 +52,7 @@ class VerseActionSheet extends StatefulWidget {
     this.onRemoveHighlight,
     this.selectedColor,
     this.colors = HighlightColors.all,
+    this.colorblindPalette = false,
   });
 
   final VoidCallback? onCopy;
@@ -54,25 +64,42 @@ class VerseActionSheet extends StatefulWidget {
   /// with a selection ring.
   final String? selectedColor;
 
-  /// Which palette to show as swatches - defaults to
-  /// [HighlightColors.all], the same fixed 5-color set every official
-  /// SDK uses. A host app can pass [HighlightColors.colorblindSafe]
-  /// instead (or any other 5-hex list) as a user-facing accessibility
-  /// preference - swapping this never touches highlights already
-  /// created with a color from the OTHER palette, each highlight just
-  /// stores its own hex regardless of which list offered it.
+  /// Which swatches to offer - defaults to [HighlightColors.all]. Drawn
+  /// exactly as given unless [colorblindPalette] is true, in which case each
+  /// palette entry is drawn as its colour-blind-safe counterpart. Whatever
+  /// the list, [onColorSelected] reports the canonical (standard-palette,
+  /// lowercase) hex, so the account stores one value per colour; a custom hex
+  /// outside both palettes is reported lowercased and unchanged.
   final List<String> colors;
+
+  /// Shows each swatch of [colors] as its colour-blind-safe counterpart.
+  /// [onColorSelected] still receives the canonical (standard) hex, so the
+  /// account stores the same value regardless of this preference.
+  final bool colorblindPalette;
 
   @override
   State<VerseActionSheet> createState() => _VerseActionSheetState();
 }
 
 class _VerseActionSheetState extends State<VerseActionSheet> {
-  late String? _selectedColor = widget.selectedColor;
+  late String? _selectedColor = _canonicalOrNull(widget.selectedColor);
+
+  static String? _canonicalOrNull(String? hex) => hex == null ? null : _canonicalOr(hex, null);
+
+  // Only converts when the host opted in; otherwise [colors] is drawn as given.
+  String _swatchHex(String hex) {
+    if (!widget.colorblindPalette) return hex;
+    try {
+      return HighlightColors.displayColor(hex, colorblind: true);
+    } on ArgumentError {
+      return hex;
+    }
+  }
 
   void _selectColor(String hex) {
-    setState(() => _selectedColor = hex);
-    widget.onColorSelected?.call(hex);
+    final canonical = _canonicalOr(hex, hex)!;
+    setState(() => _selectedColor = canonical);
+    widget.onColorSelected?.call(canonical);
   }
 
   void _removeHighlight() {
@@ -97,9 +124,9 @@ class _VerseActionSheetState extends State<VerseActionSheet> {
                 children: [
                   for (final hex in widget.colors)
                     _ColorSwatch(
-                      hex: hex,
+                      hex: _swatchHex(hex),
                       label: _highlightColorLabel(strings, hex),
-                      selected: hex == _selectedColor,
+                      selected: _canonicalOr(hex, null) == _selectedColor,
                       onTap: () => _selectColor(hex),
                     ),
                   if (_selectedColor != null)
@@ -149,7 +176,7 @@ class _ColorSwatch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = Color(int.parse('FF$hex', radix: 16));
+    final color = Color(int.tryParse('FF$hex', radix: 16) ?? 0xFF9E9E9E);
     return Semantics(
       label: label,
       button: true,

@@ -1,3 +1,11 @@
+## Unreleased
+
+- New `HighlightColors.displayColor(hex, {required colorblind})` and
+  `HighlightColors.canonicalColor(hex)`: map between the standard and the
+  colour-blind-safe palette by index. Store the canonical hex, convert on
+  display. A hex outside both palettes is returned unchanged; input that is
+  not a 6-digit hex throws `ArgumentError`. Additive, non-breaking.
+
 ## 0.4.0-alpha.2
 
 - New `YouVersionFontsClient` (`GET /v1/fonts/{id}`) and `YouVersionFont`
