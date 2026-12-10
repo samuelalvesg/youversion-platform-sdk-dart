@@ -122,7 +122,9 @@ await highlights.deleteHighlight(
 ```
 
 `HighlightColors` is the fixed client-side palette from the official SDKs
-(not an API endpoint).
+(not an API endpoint). Store the canonical hex and convert on display:
+`HighlightColors.canonicalColor(hex)` when the user picks a swatch,
+`HighlightColors.displayColor(hex, colorblind: true)` when painting.
 
 ## Data Exchange (one-off consent to sync highlights)
 
