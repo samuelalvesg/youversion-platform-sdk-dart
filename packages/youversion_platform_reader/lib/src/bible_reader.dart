@@ -37,6 +37,7 @@ class BibleReader extends StatefulWidget {
     this.onVersionTap,
     this.onCopyVerse,
     this.onShareVerse,
+    this.colorblindPalette = false,
   });
 
   final YouVersionContentClient content;
@@ -78,6 +79,10 @@ class BibleReader extends StatefulWidget {
   /// (`share_plus`) or similar. This package has no opinion on which
   /// share mechanism the host app uses.
   final ValueChanged<String>? onShareVerse;
+
+  /// Paints highlights and offers swatches in the colour-blind-safe palette.
+  /// Highlights are still stored with the canonical hex.
+  final bool colorblindPalette;
 
   @override
   State<BibleReader> createState() => _BibleReaderState();
@@ -288,6 +293,7 @@ class _BibleReaderState extends State<BibleReader> {
     await showModalBottomSheet<void>(
       context: context,
       builder: (_) => VerseActionSheet(
+        colorblindPalette: widget.colorblindPalette,
         selectedColor: _controller.verseHighlights[verseId],
         onColorSelected: widget.highlightsClient == null ? null : (hex) => _applyHighlight(verseId, hex),
         onRemoveHighlight: _controller.verseHighlights[verseId] == null ? null : () => _removeHighlight(verseId),
@@ -454,6 +460,7 @@ class _BibleReaderState extends State<BibleReader> {
                     footer: _controller.bible.copyright ?? _controller.bible.readerFooter,
                     selectedVerseIds: {if (_controller.selectedVerseId != null) _controller.selectedVerseId!},
                     highlightsByVerseId: _controller.verseHighlights,
+                    colorblindPalette: widget.colorblindPalette,
                     isRightToLeft: _controller.bible.isRightToLeft,
                     initBold: _controller.fontSettings.initBold,
                     initBoldFraction: _controller.fontSettings.initBoldFraction,

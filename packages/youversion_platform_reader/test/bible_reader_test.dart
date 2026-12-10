@@ -88,6 +88,50 @@ void main() {
     expect(createdPassageId, 'JHN.3.16');
   });
 
+  testWidgets('R2.1 colorblindPalette: tapping the safe green swatch sends the canonical hex', (tester) async {
+    String? sentColor;
+    final mockClient = MockClient((request) async {
+      if (request.url.path.contains('/passages/')) {
+        return jsonResponse({'id': 'JHN.3', 'content': _content, 'reference': 'John 3'});
+      }
+      if (request.method == 'GET' && request.url.path == '/v1/highlights') {
+        return http.Response('', 204);
+      }
+      if (request.method == 'POST' && request.url.path == '/v1/highlights') {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        sentColor = (body['highlight'] as Map<String, dynamic>)['color'] as String;
+        return jsonResponse({
+          'data': {'id': 'h1', 'bible_id': 206, 'passage_id': 'JHN.3.16', 'color': sentColor},
+        });
+      }
+      return http.Response('not found', 404);
+    });
+    final httpClient = YouVersionHttpClient(client: mockClient);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BibleReader(
+          content: YouVersionContentClient(appKey: 'k', httpClient: httpClient),
+          bible: Bible.fromJson({'id': 206, 'title': 'WEBUS'}),
+          index: _index(),
+          initialChapterId: 'JHN.3',
+          storage: _MemoryStorage(),
+          highlightsClient: YouVersionHighlightsClient(appKey: 'k', httpClient: httpClient),
+          userAccessToken: 'token',
+          colorblindPalette: true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.textContaining('loved'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Green highlight'));
+    await tester.pumpAndSettle();
+
+    expect(sentColor, '5dff79');
+  });
+
   testWidgets('picking a highlight color marks the verse immediately, even signed out (offline-queued)', (
     tester,
   ) async {
