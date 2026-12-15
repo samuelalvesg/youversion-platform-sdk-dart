@@ -1481,6 +1481,50 @@ gone server-side - the delete's goal state is already achieved, so this
 is a success, not a failure to back off and retry. Any other exception
 still rethrows into `_processQueue`'s normal retry path unchanged.
 
+## 2026-12-09: response cache follows Cache-Control (design)
+
+Status: designed, accepted when the implementing PR merges (owner decisions
+2026-12-08 in `docs/backlog/caching-compliance.md`; design and handoff in
+`docs/backlog/implementation-handoff-cache-licenses-images.md`).
+
+**Context.** The official "Caching responses" guide
+(`docs/platform-api/caching.md`) says: reuse a response only while
+`max-age - Age` allows, no `max-age` means no reuse, key by full URL plus
+`Vary`, never store a 5xx, `private` never in a shared cache. Two earlier
+choices here break that: `defaultContentLifetime` (7 days without `max-age`,
+tag `v0.4.0-alpha.2`, said to match ADR 0020 of the official SDKs, not
+re-verified) and the 2026-08-25 in-memory cache, which keeps completed
+content/languages results for the whole client life without reading headers.
+`YouVersionHttpClient.getJson` returns the body only, so no caller can read
+the headers.
+
+**Decision.** The SDK owns one in-memory response cache,
+`YouVersionResponseCache`, used by the content, languages, images and
+licenses clients: key = full URL + values of the `Vary` request headers;
+stored only for a 2xx with a positive `contentLifetime`; in-flight dedup kept;
+one instance per client unless the caller injects one; never static; bounded
+by entry count. `shared: true` (server use) never stores `private` responses
+and never hands a `private` response to a joined caller. On Flutter Web the
+default only deduplicates, because the browser already caches by the headers
+and CORS hides `Age`/`Vary`. `YouVersionHttpClient.getJsonResponse` exposes
+headers; `getJson` stays. `defaultContentLifetime` is removed (breaking,
+`0.5.0-alpha.1`), with no deprecation release. `getPassageWithLifetime`
+gives apps the expiry for their own offline passage store.
+
+**Alternatives rejected.** (a) Leave caching to the host app, as the
+2026-08-25 "storage-agnostic" stance did for disk: the guide expects SDKs to
+cache, and every app would re-implement the same rules. (b) A pluggable disk
+store in the SDK: bigger API, and the licence decision of what may reach disk
+belongs to the app. (c) Keep 7 days as a fallback: the guide forbids a
+hard-coded lifetime.
+
+**Consequences.** Content without `max-age` is fetched again on each call
+(more requests; the real headers of each endpoint are not verified yet).
+Apps that implement `YouVersionContentClient` must add one override. The
+"no offline content cache" principle still holds: nothing here touches disk.
+This entry supersedes the "caches completed results for this client
+instance's lifetime" part of the 2026-08-25 entry.
+
 ## Where to log future changes
 
 - **`packages/youversion_platform_core/CHANGELOG.md`**: what changed, per
