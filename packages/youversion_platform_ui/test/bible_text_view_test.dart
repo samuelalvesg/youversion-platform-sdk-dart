@@ -261,6 +261,61 @@ void main() {
     expect(span.style?.background, isNotNull);
   });
 
+  group('highlight display palette', () {
+    Future<int?> paintedBackground(WidgetTester tester, String stored,
+        {required bool colorblind}) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: BibleTextView(
+              content: content,
+              chapterId: 'JHN.3',
+              highlightsByVerseId: {'JHN.3.16': stored},
+              colorblindPalette: colorblind,
+            ),
+          ),
+        ),
+      );
+      final span = flattenSpans(rootSpan(tester))
+          .firstWhere((s) => s.text?.contains('loved') == true);
+      return span.style?.background?.color.toARGB32();
+    }
+
+    int overlay(WidgetTester tester, String hex) =>
+        ReaderColorScheme.of(tester.element(find.byType(BibleTextView)))
+            .highlightOverlay(Color(int.parse('FF$hex', radix: 16)))
+            .toARGB32();
+
+    testWidgets('R3.1 paints the safe colour when the palette is on',
+        (tester) async {
+      final bg = await paintedBackground(tester, HighlightColors.yellow,
+          colorblind: true);
+      expect(bg, overlay(tester, HighlightColors.colorblindYellow));
+    });
+
+    testWidgets(
+        'R3.3 paints the standard colour for a safe hex when the palette is off',
+        (tester) async {
+      final bg = await paintedBackground(
+          tester, HighlightColors.colorblindYellow,
+          colorblind: false);
+      expect(bg, overlay(tester, HighlightColors.yellow));
+    });
+
+    testWidgets('an 8-digit stored hex does not throw during build',
+        (tester) async {
+      final bg = await paintedBackground(tester, 'fffe00ff', colorblind: true);
+      expect(tester.takeException(), isNull);
+      expect(bg, isNotNull);
+    });
+
+    testWidgets('R1.3 paints a hex outside both palettes as is',
+        (tester) async {
+      final bg = await paintedBackground(tester, '44aa44', colorblind: true);
+      expect(bg, overlay(tester, '44aa44'));
+    });
+  });
+
   testWidgets('words-of-Christ text uses ReaderColorScheme.wordsOfChrist',
       (tester) async {
     await tester.pumpWidget(

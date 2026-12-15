@@ -59,14 +59,12 @@ abstract final class HighlightColors {
   /// Alternative palette, distinguishable under the 2 most common forms
   /// of color vision deficiency (deuteranopia/protanopia) - 5 hues from
   /// the Okabe & Ito (2008) "Color Universal Design" set, lightened
-  /// (mixed toward white) to stay legible as a TEXT-HIGHLIGHT background
-  /// the same way [all]'s own pastel tones already are - the original
-  /// Okabe-Ito hues are correct for chart/UI elements but too saturated
-  /// for text to stay readable painted over them. Same length/ordering
-  /// convention as [all] (a caller swapping palettes swaps 1:1 by index,
-  /// no re-mapping of already-applied highlight colors needed - a
-  /// highlight already stores its own hex, this only changes what's
-  /// OFFERED going forward).
+  /// (mixed toward white) to stay legible as a TEXT-HIGHLIGHT background.
+  /// Same length/ordering as [all], so the two palettes map 1:1 by index.
+  ///
+  /// Rule: store the canonical hex ([all]) in the account and convert on
+  /// display only. Use [canonicalColor] when the user picks a swatch and
+  /// [displayColor] when painting a stored color.
   static const String colorblindYellow = 'f2e98a';
   static const String colorblindBluishGreen = '80cbb3';
   static const String colorblindSkyBlue = '8ecdf2';
@@ -80,4 +78,41 @@ abstract final class HighlightColors {
     colorblindOrange,
     colorblindReddishPurple,
   ];
+
+  static final RegExp _hexPattern = RegExp(r'^[0-9a-f]{6}$');
+
+  static String _normalize(String hex) {
+    final value = (hex.startsWith('#') ? hex.substring(1) : hex).toLowerCase();
+    if (!_hexPattern.hasMatch(value)) {
+      throw ArgumentError.value(hex, 'hex', 'Expected a 6-digit hex color');
+    }
+    return value;
+  }
+
+  /// The color to paint for a stored [hex]: the colour-blind palette entry
+  /// of the same index when [colorblind] is true, the standard one when
+  /// false. A hex outside both palettes is returned normalized, unchanged.
+  ///
+  /// Throws [ArgumentError] if [hex] is not a 6-digit hex (optional `#`).
+  static String displayColor(String hex, {required bool colorblind}) {
+    final value = _normalize(hex);
+    final index = _indexOf(value);
+    if (index < 0) return value;
+    return colorblind ? colorblindSafe[index] : all[index];
+  }
+
+  /// The standard-palette hex to store for [hex], whichever palette it came
+  /// from. A hex outside both palettes is returned normalized, unchanged.
+  ///
+  /// Throws [ArgumentError] if [hex] is not a 6-digit hex (optional `#`).
+  static String canonicalColor(String hex) {
+    final value = _normalize(hex);
+    final index = _indexOf(value);
+    return index < 0 ? value : all[index];
+  }
+
+  static int _indexOf(String normalized) {
+    final index = all.indexOf(normalized);
+    return index >= 0 ? index : colorblindSafe.indexOf(normalized);
+  }
 }

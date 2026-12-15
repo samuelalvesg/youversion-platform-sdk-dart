@@ -1,3 +1,9 @@
+## Unreleased
+
+- `BibleReader` takes `colorblindPalette` (default `false`), passed to
+  `BibleTextView` and `VerseActionSheet`. Highlights are stored (API and
+  offline queue) with the canonical hex.
+
 ## 0.4.0-alpha.2
 
 - Versão alinhada ao pacote inteiro do SDK (`v0.4.0-alpha.2`). Sem mudança de
