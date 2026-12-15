@@ -15,6 +15,12 @@
   `colorblindPalette: false`, `colors` is drawn exactly as given.
 - Malformed stored hexes (not 6 digits) no longer throw while building
   `BibleTextView` or `VerseActionSheet`; they are painted/reported as given.
+## 0.4.0-alpha.3
+
+- Fix: `extractVersePlainText` no longer leaks the paragraph mark `¶`
+  (e.g. `“¶Where can I go...`) into copied/shared text and TTS. The mark is
+  removed from each run, even when glued to a word; runs left empty are
+  skipped. Display (`BibleTextView`) is unchanged.
 
 ## 0.4.0-alpha.2
 
